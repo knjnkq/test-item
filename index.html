@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单管理系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+        
+        .queue-info {
+            background: rgba(255,255,255,0.2);
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 20px;
+            margin-top: 10px;
+        }
+        
+        .content {
+            padding: 30px;
+        }
+        
+        .add-order-form {
+            background: #f8f9fa;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+        }
+        
+        .add-order-form h2 {
+            margin-bottom: 20px;
+            color: #333;
+        }
+        
+        .form-group {
+            display: inline-block;
+            margin-right: 15px;
+            margin-bottom: 15px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #666;
+            font-size: 14px;
+        }
+        
+        .form-group input {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 200px;
+            font-size: 14px;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: transform 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+        }
+        
+        .orders-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        
+        .orders-table th,
+        .orders-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .orders-table th {
+            background: #f8f9fa;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        .orders-table tr:hover {
+            background: #f8f9fa;
+        }
+        
+        .status {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+        
+        .status-pending {
+            background: #ffc107;
+            color: #856404;
+        }
+        
+        .status-processing {
+            background: #17a2b8;
+            color: white;
+        }
+        
+        .status-completed {
+            background: #28a745;
+            color: white;
+        }
+        
+        .alert {
+            padding: 12px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            display: none;
+        }
+        
+        .alert-success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .alert-error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .refresh-btn {
+            float: right;
+            margin-bottom: 10px;
+        }
+        
+        .queue-badge {
+            background: #007bff;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 12px;
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📋 订单管理系统</h1>
+            <div class="queue-info">
+                Redis队列: DAY21_TASK_QUEUE | 队列长度: <span id="queue-length">{{ queue_length }}</span>
+            </div>
+        </div>
+        
+        <div class="content">
+            <div id="alert" class="alert"></div>
+            
+            <div class="add-order-form">
+                <h2>➕ 添加新订单</h2>
+                <form id="addOrderForm">
+                    <div class="form-group">
+                        <label>URL地址</label>
+                        <input type="text" name="url" placeholder="例如: www.example.com" required>
+                    </div>
+                    <div class="form-group">
+                        <label>数量</label>
+                        <input type="number" name="count" placeholder="数量" required>
+                    </div>
+                    <div class="form-group">
+                        <label>客户名称</label>
+                        <input type="text" name="customer" placeholder="客户姓名" required>
+                    </div>
+                    <button type="submit">添加订单</button>
+                </form>
+            </div>
+            
+            <button class="refresh-btn" onclick="refreshData()">🔄 刷新数据</button>
+            <div style="clear: both;"></div>
+            
+            <h2>📊 订单列表</h2>
+            <table class="orders-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>URL</th>
+                        <th>数量</th>
+                        <th>客户</th>
+                        <th>状态</th>
+                        <th>创建时间</th>
+                        <th>完成时间</th>
+                    </tr>
+                </thead>
+                <tbody id="orders-list">
+                    {% for order in orders %}
+                    <tr data-id="{{ order.id }}">
+                        <td>{{ order.id }}</td>
+                        <td>{{ order.url }}</td>
+                        <td>{{ order.count }}</td>
+                        <td>{{ order.customer }}</td>
+                        <td>
+                            <span class="status 
+                                {% if order.status == 1 %}status-pending
+                                {% elif order.status == 2 %}status-processing
+                                {% else %}status-completed{% endif %}">
+                                {{ order.status_text }}
+                            </span>
+                        </td>
+                        <td>{{ order.created_time if order.created_time else '-' }}</td>
+                        <td>{{ order.finish_time if order.finish_time else '-' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <script>
+        // 添加订单
+        document.getElementById('addOrderForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const formData = new FormData(this);
+            
+            try {
+                const response = await fetch('/add_order', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showAlert('订单添加成功！正在处理中...', 'success');
+                    this.reset();
+                    setTimeout(() => {
+                        refreshData();
+                    }, 500);
+                } else {
+                    showAlert('添加失败：' + result.message, 'error');
+                }
+            } catch (error) {
+                showAlert('网络错误：' + error.message, 'error');
+            }
+        });
+        
+        // 显示提示信息
+        function showAlert(message, type) {
+            const alert = document.getElementById('alert');
+            alert.textContent = message;
+            alert.className = `alert alert-${type}`;
+            alert.style.display = 'block';
+            
+            setTimeout(() => {
+                alert.style.display = 'none';
+            }, 3000);
+        }
+        
+        // 刷新数据
+        async function refreshData() {
+            try {
+                const response = await fetch('/');
+                const html = await response.text();
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                const newOrders = doc.getElementById('orders-list').innerHTML;
+                const newQueueLength = doc.querySelector('#queue-length').textContent;
+                
+                document.getElementById('orders-list').innerHTML = newOrders;
+                document.getElementById('queue-length').textContent = newQueueLength;
+                
+                showAlert('数据已刷新', 'success');
+            } catch (error) {
+                console.error('刷新失败：', error);
+            }
+        }
+        
+        // 定时刷新数据（每5秒）
+        setInterval(() => {
+            refreshData();
+        }, 5000);
+        
+        // 获取队列状态
+        async function updateQueueStatus() {
+            try {
+                const response = await fetch('/queue_status');
+                const data = await response.json();
+                document.getElementById('queue-length').textContent = data.queue_length;
+            } catch (error) {
+                console.error('获取队列状态失败：', error);
+            }
+        }
+        
+        // 定时更新队列状态
+        setInterval(() => {
+            updateQueueStatus();
+        }, 2000);
+    </script>
+</body>
+</html>
